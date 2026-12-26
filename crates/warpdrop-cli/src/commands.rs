@@ -11,12 +11,12 @@ use tokio::process::{Child, Command};
 use tokio::sync::watch;
 
 use crate::cli::{format_bytes, Commands};
-use crate::core::{build_manifest, SourceReader};
-use crate::p2p::{
+use warpdrop_core::core::{build_manifest, SourceReader};
+use warpdrop_core::p2p::{
     discover_lan_peers, pull_from_ticket, spawn_lan_responder, P2pSender, PeerTicket,
     DISCOVERY_PORT,
 };
-use crate::wifi::{generate_token, render_terminal_qr, WifiMode, WifiServer};
+use warpdrop_core::wifi::{generate_token, render_terminal_qr, WifiMode, WifiServer};
 
 pub async fn execute(cmd: Commands) -> Result<()> {
     match cmd {

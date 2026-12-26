@@ -1,7 +1,11 @@
+mod cli;
+mod commands;
+
 use anyhow::Result;
 use clap::Parser;
-use warpdrop::cli::Cli;
-use warpdrop::commands::execute;
+
+use cli::Cli;
+use commands::execute;
 
 #[tokio::main]
 async fn main() -> Result<()> {

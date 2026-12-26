@@ -1548,7 +1548,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "warpdrop"
+name = "warpdrop-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "tokio",
+ "warpdrop-core",
+]
+
+[[package]]
+name = "warpdrop-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -1556,7 +1566,6 @@ dependencies = [
  "base64 0.22.1",
  "blake3",
  "bytes",
- "clap",
  "hex",
  "if-addrs",
  "qrcode",

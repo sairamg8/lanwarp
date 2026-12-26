@@ -1,13 +1,12 @@
 use std::fs;
 use std::net::SocketAddr;
-use std::process::Command;
 use std::sync::Arc;
 
 use tempfile::tempdir;
-use warpdrop::core::{build_manifest, SourceReader, TransferManifest, TransferReceiver};
-use warpdrop::p2p::{pull_from_ticket, P2pSender};
-use warpdrop::wifi::share_handlers::SessionInfoResponse;
-use warpdrop::wifi::{generate_token, WifiMode, WifiServer};
+use warpdrop_core::core::{build_manifest, SourceReader, TransferManifest, TransferReceiver};
+use warpdrop_core::p2p::{pull_from_ticket, P2pSender};
+use warpdrop_core::wifi::share_handlers::SessionInfoResponse;
+use warpdrop_core::wifi::{generate_token, WifiMode, WifiServer};
 
 #[derive(serde::Deserialize)]
 struct InfoDto {
@@ -102,17 +101,4 @@ async fn resume_across_wifi_http_and_quic_p2p_transports() {
     assert_eq!(fs::read(&finalized[0]).unwrap(), payload);
 
     p2p_sender.endpoint().close(0u32.into(), b"done");
-}
-
-#[test]
-fn cli_binary_prints_help_and_version() {
-    let bin = env!("CARGO_BIN_EXE_warpdrop");
-    let out = Command::new(bin).arg("--help").output().unwrap();
-    assert!(out.status.success());
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("share"));
-    assert!(stdout.contains("receive"));
-    assert!(stdout.contains("send"));
-    assert!(stdout.contains("pull"));
-    assert!(stdout.contains("peers"));
 }

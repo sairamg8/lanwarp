@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::thread;
 
 use tempfile::tempdir;
-use warpdrop::core::{build_manifest, sanitize_rel_path, SourceReader, TransferReceiver};
+use warpdrop_core::core::{build_manifest, sanitize_rel_path, SourceReader, TransferReceiver};
 
 #[test]
 fn resumable_out_of_order_directory_transfer_and_corruption_rejection() {
