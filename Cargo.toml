@@ -12,3 +12,12 @@ keywords = ["file-transfer", "quic", "p2p", "wifi", "blake3"]
 categories = ["command-line-utilities", "network-programming"]
 
 [dependencies]
+anyhow = "1.0"
+blake3 = { version = "1.5", features = ["rayon"] }
+bytes = "1.7"
+hex = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[dev-dependencies]
+tempfile = "3.13"
