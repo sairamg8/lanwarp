@@ -6,7 +6,9 @@ use reqwest::{header, StatusCode};
 use tempfile::tempdir;
 use warpdrop_core::core::{build_manifest, SourceReader};
 use warpdrop_core::wifi::upload_handlers::{UploadCompleteResponse, UploadInitResponse};
-use warpdrop_core::wifi::{generate_token, render_terminal_qr, WifiMode, WifiServer};
+use warpdrop_core::wifi::{
+    generate_token, render_svg_qr, render_terminal_qr, WifiMode, WifiServer,
+};
 
 #[tokio::test]
 async fn wifi_share_enforces_token_and_supports_http_range_and_chunk_api() {
@@ -33,6 +35,9 @@ async fn wifi_share_enforces_token_and_supports_http_range_and_chunk_api() {
     let addr = server.local_addr();
     let qr = render_terminal_qr(&server.share_urls()[0]).unwrap();
     assert!(!qr.is_empty());
+    let qr_svg = render_svg_qr(&server.share_urls()[0]).unwrap();
+    assert!(qr_svg.trim_start().starts_with("<svg"));
+    assert!(qr_svg.trim_end().ends_with("</svg>"));
 
     tokio::spawn(async move {
         let _ = server.run().await;
