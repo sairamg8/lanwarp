@@ -1,7 +1,7 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use anyhow::Result;
-use qrcode::render::unicode;
+use qrcode::render::{svg, unicode};
 use qrcode::QrCode;
 use rand::rngs::OsRng;
 use rand::RngCore;
@@ -91,6 +91,23 @@ pub fn render_terminal_qr(url: &str) -> Result<String> {
         .quiet_zone(true)
         .build();
     Ok(rendered)
+}
+
+/// Renders a crisp inline SVG QR code suitable for desktop and mobile UIs.
+pub fn render_svg_qr(url: &str) -> Result<String> {
+    let code = QrCode::new(url.as_bytes())?;
+    let rendered = code
+        .render::<svg::Color>()
+        .min_dimensions(220, 220)
+        .dark_color(svg::Color("#0b0f17"))
+        .light_color(svg::Color("#ffffff"))
+        .quiet_zone(true)
+        .build();
+    let inline = rendered
+        .find("<svg")
+        .map(|idx| rendered[idx..].to_string())
+        .unwrap_or(rendered);
+    Ok(inline)
 }
 
 /// Constant-time token comparison to prevent timing side-channels on LAN/Wi-Fi.

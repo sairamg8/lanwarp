@@ -4,3 +4,4 @@
 *.part.bitfield
 .DS_Store
 .env
+apps/warpdrop-app/src-tauri/gen/schemas/

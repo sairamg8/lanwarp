@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/warpdrop-core",
     "crates/warpdrop-cli",
+    "apps/warpdrop-app/src-tauri",
 ]
 
 [workspace.package]
