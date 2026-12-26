@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WarpDrop — Local & Wi-Fi Transfer</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="hero">
+      <div class="logo-badge">WD</div>
+      <div>
+        <h1>WarpDrop</h1>
+        <p class="subtitle" id="mode-subtitle">Connecting to peer...</p>
+      </div>
+    </header>
+
+    <section class="card" id="share-panel" hidden>
+      <div class="panel-head">
+        <h2 id="share-root-name">Shared Payload</h2>
+        <span class="pill" id="share-summary"></span>
+      </div>
+      <ul class="file-list" id="share-files"></ul>
+    </section>
+
+    <section class="card" id="receive-panel" hidden>
+      <label class="dropzone" id="dropzone" for="file-input">
+        <span class="drop-title">Tap to pick files or drag &amp; drop here</span>
+        <span class="drop-hint">Parallel 4 MiB chunk upload &bull; Auto-resumes if Wi-Fi drops</span>
+        <input type="file" id="file-input" multiple hidden>
+      </label>
+
+      <div class="progress-card" id="progress-card" hidden>
+        <div class="progress-top">
+          <strong id="active-filename">Uploading...</strong>
+          <span id="speed-label">0.0 MB/s</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" id="bar-fill"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="bytes-label">0 / 0 MB</span>
+          <span id="eta-label">--</span>
+        </div>
+      </div>
+
+      <ul class="file-list" id="uploaded-list"></ul>
+    </section>
+  </main>
+
+  <script>window.WARPDROP_TOKEN = "__WARPDROP_TOKEN__";</script>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
