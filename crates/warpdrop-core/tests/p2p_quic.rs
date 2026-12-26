@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use tempfile::tempdir;
 use tokio::sync::watch;
-use warpdrop::core::{build_manifest, SourceReader, TransferReceiver};
-use warpdrop::p2p::{
+use warpdrop_core::core::{build_manifest, SourceReader, TransferReceiver};
+use warpdrop_core::p2p::{
     discover_lan_peers, pull_from_ticket, spawn_lan_responder, P2pSender, PeerTicket,
 };
 

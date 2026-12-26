@@ -1,17 +1,19 @@
-[package]
-name = "warpdrop"
+[workspace]
+resolver = "2"
+members = [
+    "crates/warpdrop-core",
+    "crates/warpdrop-cli",
+]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.80"
 authors = ["Sairam Gudiputi <sairamgudiputi8@gmail.com>"]
-description = "High-speed, crash-resumable file transfer across Wi-Fi, LAN, hotspots, and Internet P2P"
 license = "MIT"
 repository = "https://github.com/sairamg8/warpdrop"
-readme = "README.md"
-keywords = ["file-transfer", "quic", "p2p", "wifi", "blake3"]
-categories = ["command-line-utilities", "network-programming"]
 
-[dependencies]
+[workspace.dependencies]
 anyhow = "1.0"
 axum = "0.7"
 base64 = "0.22"
@@ -24,12 +26,11 @@ qrcode = "0.14"
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rand = "0.8"
 rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring", "pem"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+tempfile = "3.13"
 tokio = { version = "1.40", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
-
-[dev-dependencies]
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
-tempfile = "3.13"
+warpdrop-core = { path = "crates/warpdrop-core" }

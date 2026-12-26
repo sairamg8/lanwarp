@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use reqwest::{header, StatusCode};
 use tempfile::tempdir;
-use warpdrop::core::{build_manifest, SourceReader};
-use warpdrop::wifi::upload_handlers::{UploadCompleteResponse, UploadInitResponse};
-use warpdrop::wifi::{generate_token, render_terminal_qr, WifiMode, WifiServer};
+use warpdrop_core::core::{build_manifest, SourceReader};
+use warpdrop_core::wifi::upload_handlers::{UploadCompleteResponse, UploadInitResponse};
+use warpdrop_core::wifi::{generate_token, render_terminal_qr, WifiMode, WifiServer};
 
 #[tokio::test]
 async fn wifi_share_enforces_token_and_supports_http_range_and_chunk_api() {

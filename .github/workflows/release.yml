@@ -33,7 +33,7 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
       - name: Build release binary
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --release --package warpdrop-cli --target ${{ matrix.target }}
       - name: Package Unix archive
         if: runner.os != 'Windows'
         run: |
