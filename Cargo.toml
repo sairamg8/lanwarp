@@ -1,0 +1,14 @@
+[package]
+name = "warpdrop"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+authors = ["Sairam Gudiputi <sairamgudiputi8@gmail.com>"]
+description = "High-speed, crash-resumable file transfer across Wi-Fi, LAN, hotspots, and Internet P2P"
+license = "MIT"
+repository = "https://github.com/sairamg8/warpdrop"
+readme = "README.md"
+keywords = ["file-transfer", "quic", "p2p", "wifi", "blake3"]
+categories = ["command-line-utilities", "network-programming"]
+
+[dependencies]
