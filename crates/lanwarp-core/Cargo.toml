@@ -1,0 +1,36 @@
+[package]
+name = "lanwarp-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Core transfer engine (BLAKE3 chunking, Wi-Fi QR HTTP server, and QUIC P2P) for LanWarp"
+license.workspace = true
+repository.workspace = true
+keywords = ["file-transfer", "quic", "p2p", "wifi", "blake3"]
+categories = ["network-programming"]
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+blake3.workspace = true
+bytes.workspace = true
+hex.workspace = true
+if-addrs.workspace = true
+qrcode.workspace = true
+quinn.workspace = true
+rand.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+tempfile.workspace = true

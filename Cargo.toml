@@ -1,18 +1,18 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/warpdrop-core",
-    "crates/warpdrop-cli",
-    "apps/warpdrop-app/src-tauri",
+    "crates/lanwarp-core",
+    "crates/lanwarp-cli",
+    "apps/lanwarp-app/src-tauri",
 ]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.80"
 authors = ["Sairam Gudiputi <sairamgudiputi8@gmail.com>"]
 license = "MIT"
-repository = "https://github.com/sairamg8/warpdrop"
+repository = "https://github.com/sairamg8/lanwarp"
 
 [workspace.dependencies]
 anyhow = "1.0"
@@ -35,4 +35,4 @@ serde_json = "1.0"
 tempfile = "3.13"
 tokio = { version = "1.40", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
-warpdrop-core = { path = "crates/warpdrop-core" }
+lanwarp-core = { path = "crates/lanwarp-core" }
