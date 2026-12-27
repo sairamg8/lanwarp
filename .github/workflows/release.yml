@@ -146,6 +146,9 @@ jobs:
         with:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-binstall
+      - name: Install tauri-cli
+        run: cargo binstall -y tauri-cli@^2 || cargo install --locked tauri-cli --version "^2"
       - name: Install Android SDK components
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -174,7 +177,7 @@ jobs:
           fi
       - name: Build Android ARM64 APK
         working-directory: apps/warpdrop-app
-        run: npx --yes @tauri-apps/cli@2 android build --apk --target aarch64
+        run: cargo tauri android build --apk --target aarch64
       - name: Stage Android APK
         run: |
           APK_DIR="apps/warpdrop-app/src-tauri/gen/android/app/build/outputs/apk/universal/release"
