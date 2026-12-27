@@ -13,13 +13,22 @@ use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 
 use crate::core::{SourceReader, DEFAULT_CHUNK_SIZE};
+use crate::wifi::browse_archive::{fs_archive_get, fs_archive_post};
+use crate::wifi::browse_handlers::{fs_file, fs_list, fs_roots};
+use crate::wifi::browse_roots::BrowseRoot;
+use crate::wifi::browse_write::{fs_delete, fs_mkdir, fs_rename, fs_upload_init};
 use crate::wifi::netinfo::{detect_lan_ips, token_matches};
-use crate::wifi::share_handlers::{download_chunk, download_file, session_info};
+use crate::wifi::share_handlers::{
+    download_archive_get, download_archive_post, download_chunk, download_file, session_info,
+};
 use crate::wifi::upload_handlers::{complete_upload, init_upload, put_upload_chunk, ActiveUpload};
 
 const INDEX_HTML: &str = include_str!("../../web/index.html");
 const STYLE_CSS: &str = include_str!("../../web/style.css");
 const APP_JS: &str = include_str!("../../web/app.js");
+const SHARE_JS: &str = include_str!("../../web/share.js");
+const UPLOAD_JS: &str = include_str!("../../web/upload.js");
+const BROWSE_JS: &str = include_str!("../../web/browse.js");
 
 #[derive(Clone)]
 pub enum WifiMode {
@@ -31,12 +40,25 @@ pub enum WifiMode {
         output_dir: PathBuf,
         chunk_size: u32,
     },
+    Browse {
+        roots: Vec<BrowseRoot>,
+        read_only: bool,
+        chunk_size: u32,
+    },
 }
 
 impl WifiMode {
     pub fn receive(output_dir: PathBuf) -> Self {
         Self::Receive {
             output_dir,
+            chunk_size: DEFAULT_CHUNK_SIZE,
+        }
+    }
+
+    pub fn browse(roots: Vec<BrowseRoot>, read_only: bool) -> Self {
+        Self::Browse {
+            roots,
+            read_only,
             chunk_size: DEFAULT_CHUNK_SIZE,
         }
     }
@@ -70,7 +92,9 @@ impl WifiServer {
     pub async fn bind(bind_addr: SocketAddr, token: String, mode: WifiMode) -> Result<Self> {
         let max_body = match &mode {
             WifiMode::Share { reader, .. } => (reader.manifest().chunk_size as usize) + 1024 * 1024,
-            WifiMode::Receive { chunk_size, .. } => (*chunk_size as usize) + 1024 * 1024,
+            WifiMode::Receive { chunk_size, .. } | WifiMode::Browse { chunk_size, .. } => {
+                (*chunk_size as usize) + 1024 * 1024
+            }
         };
 
         let state = AppState {
@@ -81,20 +105,52 @@ impl WifiServer {
 
         let router = Router::new()
             .route("/s/:token", get(serve_index))
-            .route("/assets/style.css", get(serve_css))
-            .route("/assets/app.js", get(serve_js))
+            .route(
+                "/assets/style.css",
+                get(|| async { serve_static("text/css; charset=utf-8", STYLE_CSS) }),
+            )
+            .route(
+                "/assets/app.js",
+                get(|| async { serve_static("application/javascript; charset=utf-8", APP_JS) }),
+            )
+            .route(
+                "/assets/share.js",
+                get(|| async { serve_static("application/javascript; charset=utf-8", SHARE_JS) }),
+            )
+            .route(
+                "/assets/upload.js",
+                get(|| async { serve_static("application/javascript; charset=utf-8", UPLOAD_JS) }),
+            )
+            .route(
+                "/assets/browse.js",
+                get(|| async { serve_static("application/javascript; charset=utf-8", BROWSE_JS) }),
+            )
             .route("/api/:token/info", get(session_info))
             .route("/api/:token/chunk/:index", get(download_chunk))
             .route("/api/:token/file/:file_index", get(download_file))
+            .route(
+                "/api/:token/archive",
+                get(download_archive_get).post(download_archive_post),
+            )
             .route("/api/:token/upload/init", post(init_upload))
             .route("/api/:token/upload/:id/chunk/:index", put(put_upload_chunk))
             .route("/api/:token/upload/:id/complete", post(complete_upload))
+            .route("/api/:token/fs/roots", get(fs_roots))
+            .route("/api/:token/fs/list", get(fs_list))
+            .route("/api/:token/fs/file", get(fs_file))
+            .route(
+                "/api/:token/fs/archive",
+                get(fs_archive_get).post(fs_archive_post),
+            )
+            .route("/api/:token/fs/upload/init", post(fs_upload_init))
+            .route("/api/:token/fs/mkdir", post(fs_mkdir))
+            .route("/api/:token/fs/rename", post(fs_rename))
+            .route("/api/:token/fs/delete", post(fs_delete))
             .layer(DefaultBodyLimit::max(max_body.max(16 * 1024 * 1024)))
             .with_state(state);
 
         let listener = TcpListener::bind(bind_addr).await?;
         let local_addr = listener.local_addr()?;
-
         Ok(Self {
             local_addr,
             token,
@@ -138,21 +194,6 @@ async fn serve_index(
     Ok(Html(INDEX_HTML.replace("__WARPDROP_TOKEN__", &state.token)))
 }
 
-async fn serve_css() -> Response {
-    (
-        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-        STYLE_CSS,
-    )
-        .into_response()
-}
-
-async fn serve_js() -> Response {
-    (
-        [(
-            header::CONTENT_TYPE,
-            "application/javascript; charset=utf-8",
-        )],
-        APP_JS,
-    )
-        .into_response()
+fn serve_static(content_type: &'static str, body: &'static str) -> Response {
+    ([(header::CONTENT_TYPE, content_type)], body).into_response()
 }

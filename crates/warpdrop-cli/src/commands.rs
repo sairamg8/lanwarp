@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,8 +10,9 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::watch;
 
+use crate::browse_cmd::{run_peers, run_wifi_browse};
 use crate::cli::{format_bytes, Commands};
-use warpdrop_core::core::{build_manifest, SourceReader};
+use warpdrop_core::core::{build_manifest_multi, SourceReader};
 use warpdrop_core::p2p::{
     discover_lan_peers, pull_from_ticket, spawn_lan_responder, P2pSender, PeerTicket,
     DISCOVERY_PORT,
@@ -21,24 +22,31 @@ use warpdrop_core::wifi::{generate_token, render_terminal_qr, WifiMode, WifiServ
 pub async fn execute(cmd: Commands) -> Result<()> {
     match cmd {
         Commands::Share {
-            path,
+            paths,
             port,
             chunk_mib,
             public_web,
-        } => run_wifi_share(&path, port, chunk_mib, public_web).await,
+        } => run_wifi_share(&paths, port, chunk_mib, public_web).await,
         Commands::Receive {
             out,
             port,
             chunk_mib,
             public_web,
         } => run_wifi_receive(&out, port, chunk_mib, public_web).await,
+        Commands::Browse {
+            roots,
+            read_only,
+            port,
+            chunk_mib,
+            public_web,
+        } => run_wifi_browse(&roots, read_only, port, chunk_mib, public_web).await,
         Commands::Send {
-            path,
+            paths,
             port,
             chunk_mib,
             no_stun,
             no_discovery,
-        } => run_p2p_send(&path, port, chunk_mib, !no_stun, !no_discovery).await,
+        } => run_p2p_send(&paths, port, chunk_mib, !no_stun, !no_discovery).await,
         Commands::Pull {
             ticket,
             out,
@@ -48,10 +56,15 @@ pub async fn execute(cmd: Commands) -> Result<()> {
     }
 }
 
-async fn run_wifi_share(path: &Path, port: u16, chunk_mib: u32, public_web: bool) -> Result<()> {
+async fn run_wifi_share(
+    paths: &[PathBuf],
+    port: u16,
+    chunk_mib: u32,
+    public_web: bool,
+) -> Result<()> {
     let chunk_size = chunk_mib.max(1) * 1024 * 1024;
-    println!("Indexing '{}' with BLAKE3...", path.display());
-    let manifest = build_manifest(path, chunk_size)?;
+    println!("Indexing {} item(s) with BLAKE3...", paths.len());
+    let (manifest, disk_paths) = build_manifest_multi(paths, chunk_size)?;
     println!(
         "Ready: {} file(s), {} across {} chunks",
         manifest.files.len(),
@@ -59,7 +72,7 @@ async fn run_wifi_share(path: &Path, port: u16, chunk_mib: u32, public_web: bool
         manifest.total_chunks()
     );
 
-    let reader = Arc::new(SourceReader::new(path, manifest)?);
+    let reader = Arc::new(SourceReader::from_paths(disk_paths, manifest)?);
     let bind = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port));
     let token = generate_token();
     let server = WifiServer::bind(
@@ -67,7 +80,7 @@ async fn run_wifi_share(path: &Path, port: u16, chunk_mib: u32, public_web: bool
         token.clone(),
         WifiMode::Share {
             reader,
-            source_root: path.to_path_buf(),
+            source_root: paths[0].clone(),
         },
     )
     .await?;
@@ -119,7 +132,7 @@ async fn run_wifi_receive(out: &Path, port: u16, chunk_mib: u32, public_web: boo
     }
 }
 
-fn print_wifi_banner(label: &str, server: &WifiServer) {
+pub(crate) fn print_wifi_banner(label: &str, server: &WifiServer) {
     let urls = server.share_urls();
     println!("\n=== WarpDrop Wi-Fi / Hotspot / LAN [{label}] ===");
     for (idx, u) in urls.iter().enumerate() {
@@ -132,7 +145,7 @@ fn print_wifi_banner(label: &str, server: &WifiServer) {
     println!("Press Ctrl+C to stop.");
 }
 
-async fn spawn_public_tunnel(local_port: u16, token: &str) -> Result<Option<Child>> {
+pub(crate) async fn spawn_public_tunnel(local_port: u16, token: &str) -> Result<Option<Child>> {
     let mut child = Command::new("cloudflared")
         .args([
             "tunnel",
@@ -171,16 +184,16 @@ async fn spawn_public_tunnel(local_port: u16, token: &str) -> Result<Option<Chil
 }
 
 async fn run_p2p_send(
-    path: &Path,
+    paths: &[PathBuf],
     port: u16,
     chunk_mib: u32,
     enable_stun: bool,
     enable_discovery: bool,
 ) -> Result<()> {
     let chunk_size = chunk_mib.max(1) * 1024 * 1024;
-    println!("Indexing '{}' with BLAKE3...", path.display());
-    let manifest = build_manifest(path, chunk_size)?;
-    let reader = Arc::new(SourceReader::new(path, manifest)?);
+    println!("Indexing {} item(s) with BLAKE3...", paths.len());
+    let (manifest, disk_paths) = build_manifest_multi(paths, chunk_size)?;
+    let reader = Arc::new(SourceReader::from_paths(disk_paths, manifest)?);
 
     let bind = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port));
     let sender = P2pSender::bind(bind, reader, enable_stun)?;
@@ -265,27 +278,5 @@ async fn run_p2p_pull(ticket_arg: &str, out: &Path, streams: usize) -> Result<()
     .await?;
 
     println!("\nVerified {} file(s) with BLAKE3.", paths.len());
-    Ok(())
-}
-
-async fn run_peers(timeout_ms: u64) -> Result<()> {
-    let peers = discover_lan_peers(DISCOVERY_PORT, Duration::from_millis(timeout_ms)).await?;
-    if peers.is_empty() {
-        println!("No active WarpDrop peers found on local Wi-Fi / LAN.");
-        return Ok(());
-    }
-    for p in peers {
-        let from = p
-            .sender_addr
-            .map(|a| a.to_string())
-            .unwrap_or_else(|| "local".into());
-        println!(
-            "{} ({}) from {}\n  ticket: {}",
-            p.root_name,
-            format_bytes(p.total_bytes),
-            from,
-            p.ticket
-        );
-    }
     Ok(())
 }

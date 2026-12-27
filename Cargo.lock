@@ -4209,6 +4209,7 @@ dependencies = [
  "bytes",
  "hex",
  "if-addrs",
+ "libc",
  "qrcode",
  "quinn",
  "rand 0.8.8",

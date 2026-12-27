@@ -23,6 +23,7 @@ bytes = "1.7"
 clap = { version = "4.5", features = ["derive"] }
 hex = "0.4"
 if-addrs = "0.13"
+libc = "0.2"
 qrcode = "0.14"
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rand = "0.8"

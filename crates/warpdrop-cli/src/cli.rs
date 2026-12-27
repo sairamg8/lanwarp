@@ -15,10 +15,11 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Commands {
-    /// Share a file or folder to phones/laptops over Wi-Fi, hotspot, or LAN with a QR code
+    /// Share one or more files/folders over Wi-Fi, hotspot, or LAN with QR and ZIP64 download
     Share {
-        /// File or directory to share
-        path: PathBuf,
+        /// Files or directories to share
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
         /// TCP port to bind (0 selects an available port)
         #[arg(short, long, default_value_t = 0)]
         port: u16,
@@ -29,7 +30,7 @@ pub enum Commands {
         #[arg(long)]
         public_web: bool,
     },
-    /// Open a Wi-Fi / LAN browser dropzone with a QR code to receive large files
+    /// Open a Wi-Fi / LAN browser dropzone with a QR code to receive files and nested folders
     Receive {
         /// Destination directory for incoming files
         #[arg(default_value = ".")]
@@ -44,10 +45,28 @@ pub enum Commands {
         #[arg(long)]
         public_web: bool,
     },
-    /// Send a file or folder peer-to-peer over parallel QUIC streams (LAN + Internet STUN)
+    /// Start an X-plore style two-way Wi-Fi File Manager over HTTP with QR code
+    Browse {
+        /// Optional root directories (defaults to Home, Downloads, and mounted disks)
+        roots: Vec<PathBuf>,
+        /// Disable uploads, folder creation, renaming, and deletion
+        #[arg(long)]
+        read_only: bool,
+        /// TCP port to bind (0 selects an available port)
+        #[arg(short, long, default_value_t = 0)]
+        port: u16,
+        /// Chunk size in MiB
+        #[arg(long, default_value_t = 4)]
+        chunk_mib: u32,
+        /// Expose the browser UI over a public HTTPS cloudflared tunnel if installed
+        #[arg(long)]
+        public_web: bool,
+    },
+    /// Send one or more files/folders peer-to-peer over parallel QUIC streams
     Send {
-        /// File or directory to send
-        path: PathBuf,
+        /// Files or directories to send
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
         /// UDP port to bind (0 selects an available port)
         #[arg(short, long, default_value_t = 0)]
         port: u16,
