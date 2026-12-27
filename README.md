@@ -8,7 +8,7 @@ High-speed, crash-resumable file and directory transfer across **offline Wi-Fi, 
 
 ## Platforms
 
-- **Desktop GUI (Tauri v2):** Linux (`.AppImage` / `.deb`), macOS (`.dmg`), Windows (`.msi` / `.exe`) — simultaneous Wi-Fi QR sharing, Receive dropzone, Nearby LAN radar, and parallel QUIC P2P pull with pause/resume.
+- **Desktop GUI (Tauri v2):** Linux (`.AppImage` / `.deb` / `.rpm`), macOS (`.dmg`), Windows (`.msi` / `.exe`) — simultaneous Wi-Fi QR sharing, Receive dropzone, Nearby LAN radar, and parallel QUIC P2P pull with pause/resume.
 - **Native Android App (`.apk`):** ARM64 app with Android Share Sheet (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`), foreground `dataSync` service with wake/Wi-Fi locks to survive screen lock, and multicast lock for offline LAN discovery.
 - **Zero-Install Web UI (iOS & Guests):** Scan a QR code from any phone or laptop browser to download via `HTTP 206` byte ranges or upload via parallel `File.slice()` chunk workers — no internet or app required.
 - **CLI (`warpdrop`):** Single-binary command-line tool for Linux, macOS, and Windows.
