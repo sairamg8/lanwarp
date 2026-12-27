@@ -267,4 +267,5 @@
   }
 
   wireEvents();
+  window.WarpDropApp = { setSharePath, switchTab };
 })();

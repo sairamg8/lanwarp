@@ -89,9 +89,16 @@ pub async fn pick_path(app: AppHandle, directory: bool) -> Result<Option<String>
     let (tx, rx) = oneshot::channel();
     let builder = app.dialog().file();
     if directory {
+        // Folder picking is desktop-only; Android's ui/android.js supplies a default folder.
+        #[cfg(desktop)]
         builder.pick_folder(move |choice| {
             let _ = tx.send(choice.map(|p| p.to_string()));
         });
+        #[cfg(mobile)]
+        {
+            drop(builder);
+            let _ = tx.send(None);
+        }
     } else {
         builder.pick_file(move |choice| {
             let _ = tx.send(choice.map(|p| p.to_string()));
