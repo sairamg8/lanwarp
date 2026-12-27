@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -23,6 +23,42 @@ pub struct PeerAnnouncement {
     pub sender_addr: Option<SocketAddr>,
 }
 
+/// Returns `(interface_ip, directed_broadcast)` for active non-loopback IPv4 LAN/Wi-Fi adapters.
+fn lan_ipv4_interfaces() -> Vec<(Ipv4Addr, Option<Ipv4Addr>)> {
+    let Ok(addrs) = if_addrs::get_if_addrs() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for iface in addrs {
+        if iface.is_loopback() {
+            continue;
+        }
+        let lower = iface.name.to_lowercase();
+        if lower.starts_with("docker")
+            || lower.starts_with("br-")
+            || lower.starts_with("veth")
+            || lower.starts_with("virbr")
+        {
+            continue;
+        }
+        let if_addrs::IfAddr::V4(v4) = iface.addr else {
+            continue;
+        };
+        let ip = v4.ip;
+        if ip.is_loopback() || ip.is_unspecified() || ip.is_link_local() {
+            continue;
+        }
+        let bcast = v4.broadcast.or_else(|| {
+            let mask_bits = u32::from(v4.netmask);
+            let ip_bits = u32::from(ip);
+            Some(Ipv4Addr::from(ip_bits | !mask_bits))
+        });
+        let _ = IpAddr::V4(ip);
+        out.push((ip, bcast));
+    }
+    out
+}
+
 /// Spawns a UDP LAN/Wi-Fi discovery responder on `port` (default `DISCOVERY_PORT`).
 pub async fn spawn_lan_responder(
     port: u16,
@@ -33,6 +69,9 @@ pub async fn spawn_lan_responder(
     let bound_port = sock.local_addr()?.port();
     let _ = sock.set_broadcast(true);
     let _ = sock.join_multicast_v4(MULTICAST_GROUP, Ipv4Addr::UNSPECIFIED);
+    for (ip, _) in lan_ipv4_interfaces() {
+        let _ = sock.join_multicast_v4(MULTICAST_GROUP, ip);
+    }
 
     let encoded_ticket = ticket.encode()?;
     let reply = serde_json::to_vec(&PeerAnnouncement {
@@ -65,17 +104,37 @@ pub async fn spawn_lan_responder(
     Ok((bound_port, handle))
 }
 
-/// Broadcasts a discovery probe across Wi-Fi/LAN multicast, broadcast, and loopback,
-/// returning all active WarpDrop senders found within `timeout`.
+/// Broadcasts discovery probes across multicast, global broadcast, per-subnet directed broadcasts,
+/// and loopback so peers are discovered even when Android or routers drop limited broadcasts.
 pub async fn discover_lan_peers(port: u16, timeout: Duration) -> Result<Vec<PeerAnnouncement>> {
     let sock = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0)).await?;
     let _ = sock.set_broadcast(true);
 
-    let targets = [
+    let mut targets = vec![
         SocketAddrV4::new(MULTICAST_GROUP, port),
         SocketAddrV4::new(Ipv4Addr::BROADCAST, port),
         SocketAddrV4::new(Ipv4Addr::LOCALHOST, port),
     ];
+    let ifaces = lan_ipv4_interfaces();
+    let mut iface_socks = Vec::new();
+    for (ip, bcast) in ifaces {
+        if let Some(bc) = bcast {
+            let addr = SocketAddrV4::new(bc, port);
+            if !targets.contains(&addr) {
+                targets.push(addr);
+            }
+        }
+        if let Ok(s) = UdpSocket::bind(SocketAddrV4::new(ip, 0)).await {
+            let _ = s.set_broadcast(true);
+            let _ = s
+                .send_to(PROBE_MAGIC, SocketAddrV4::new(MULTICAST_GROUP, port))
+                .await;
+            if let Some(bc) = bcast {
+                let _ = s.send_to(PROBE_MAGIC, SocketAddrV4::new(bc, port)).await;
+            }
+            iface_socks.push(s);
+        }
+    }
     for target in targets {
         let _ = sock.send_to(PROBE_MAGIC, target).await;
     }
@@ -87,16 +146,31 @@ pub async fn discover_lan_peers(port: u16, timeout: Duration) -> Result<Vec<Peer
 
     while Instant::now() < deadline {
         let rem = deadline.saturating_duration_since(Instant::now());
-        match tokio::time::timeout(rem, sock.recv_from(&mut buf)).await {
-            Ok(Ok((n, addr))) => {
-                if let Ok(mut ann) = serde_json::from_slice::<PeerAnnouncement>(&buf[..n]) {
-                    if seen_tickets.insert(ann.ticket.clone()) {
-                        ann.sender_addr = Some(addr);
-                        peers.push(ann);
-                    }
+        let mut received = None;
+        if let Ok(Ok(res)) = tokio::time::timeout(
+            rem.min(Duration::from_millis(120)),
+            sock.recv_from(&mut buf),
+        )
+        .await
+        {
+            received = Some(res);
+        } else {
+            for s in &iface_socks {
+                if let Ok(Ok(res)) =
+                    tokio::time::timeout(Duration::from_millis(25), s.recv_from(&mut buf)).await
+                {
+                    received = Some(res);
+                    break;
                 }
             }
-            _ => break,
+        }
+        if let Some((n, addr)) = received {
+            if let Ok(mut ann) = serde_json::from_slice::<PeerAnnouncement>(&buf[..n]) {
+                if seen_tickets.insert(ann.ticket.clone()) {
+                    ann.sender_addr = Some(addr);
+                    peers.push(ann);
+                }
+            }
         }
     }
 

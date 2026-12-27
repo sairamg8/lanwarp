@@ -1,3 +1,4 @@
+mod browse_cmd;
 mod cli;
 mod commands;
 

@@ -24,6 +24,8 @@ async fn resume_across_wifi_http_and_quic_p2p_transports() {
         mode: "share",
         chunk_size: 1,
         manifest: None,
+        read_only: None,
+        roots: None,
     };
 
     let src_dir = tempdir().unwrap();

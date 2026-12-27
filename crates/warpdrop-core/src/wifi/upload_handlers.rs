@@ -14,6 +14,7 @@ use crate::wifi::server::{AppState, WifiMode};
 
 pub struct ActiveUpload {
     pub upload_id: String,
+    pub rel_path: String,
     pub size: u64,
     pub chunk_size: u32,
     pub total_chunks: u32,
@@ -53,7 +54,6 @@ pub async fn init_upload(
     state
         .verify_token(&token)
         .map_err(|(c, m)| (c, m.to_string()))?;
-
     let WifiMode::Receive {
         output_dir,
         chunk_size,
@@ -64,18 +64,26 @@ pub async fn init_upload(
             "server is not in receive mode".into(),
         ));
     };
+    init_upload_in_dir(&state, output_dir, *chunk_size, req).await
+}
 
-    let base_name = req
-        .filename
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(&req.filename)
-        .trim();
-    let safe_rel = sanitize_rel_path(base_name)
+/// Initializes or resumes a chunked upload inside `output_dir`, preserving nested relative paths.
+pub async fn init_upload_in_dir(
+    state: &AppState,
+    output_dir: &Path,
+    chunk_size: u32,
+    req: UploadInitRequest,
+) -> Result<Json<UploadInitResponse>, (StatusCode, String)> {
+    let normalized = req.filename.replace('\\', "/");
+    let trimmed = normalized.trim().trim_start_matches('/');
+    let safe_rel = sanitize_rel_path(trimmed)
         .map_err(|e| (StatusCode::BAD_REQUEST, format!("invalid filename: {e}")))?;
+    let rel_str = safe_rel.to_string_lossy().replace('\\', "/");
 
     let mut id_hasher = blake3::Hasher::new();
-    id_hasher.update(base_name.as_bytes());
+    id_hasher.update(output_dir.to_string_lossy().as_bytes());
+    id_hasher.update(&[0]);
+    id_hasher.update(rel_str.as_bytes());
     id_hasher.update(&req.size.to_le_bytes());
     id_hasher.update(&req.last_modified.unwrap_or(0).to_le_bytes());
     id_hasher.update(&chunk_size.to_le_bytes());
@@ -84,16 +92,18 @@ pub async fn init_upload(
     let total_chunks = if req.size == 0 {
         0
     } else {
-        req.size.div_ceil(*chunk_size as u64) as u32
+        req.size.div_ceil(chunk_size as u64) as u32
     };
 
     let mut guard = state.uploads.lock().await;
     let session = if let Some(existing) = guard.get(&upload_id) {
         existing.clone()
     } else {
-        fs::create_dir_all(output_dir)
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
         let final_path = output_dir.join(&safe_rel);
+        if let Some(parent) = final_path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        }
         let mut part_os = final_path.clone().into_os_string();
         part_os.push(".warpdrop.part");
         let part_path = PathBuf::from(part_os);
@@ -126,8 +136,9 @@ pub async fn init_upload(
 
         let active = Arc::new(ActiveUpload {
             upload_id: upload_id.clone(),
+            rel_path: rel_str,
             size: req.size,
-            chunk_size: *chunk_size,
+            chunk_size,
             total_chunks,
             part_path,
             final_path,
@@ -160,7 +171,6 @@ pub async fn put_upload_chunk(
     state
         .verify_token(&token)
         .map_err(|(c, m)| (c, m.to_string()))?;
-
     let session = {
         let guard = state.uploads.lock().await;
         guard
@@ -210,7 +220,6 @@ pub async fn complete_upload(
     state
         .verify_token(&token)
         .map_err(|(c, m)| (c, m.to_string()))?;
-
     let session = {
         let guard = state.uploads.lock().await;
         guard
@@ -243,15 +252,8 @@ pub async fn complete_upload(
     .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     state.uploads.lock().await.remove(&upload_id);
-    let filename = session
-        .final_path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_string();
-
     Ok(Json(UploadCompleteResponse {
-        filename,
+        filename: session.rel_path.clone(),
         size: session.size,
         blake3: hash,
     }))
