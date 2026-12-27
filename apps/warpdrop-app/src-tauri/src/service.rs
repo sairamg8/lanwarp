@@ -2,34 +2,35 @@ use std::fs;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 use tokio::sync::{watch, Mutex};
 use tokio::task::{AbortHandle, JoinHandle};
-use warpdrop_core::core::{build_manifest, SourceReader, DEFAULT_CHUNK_SIZE};
+use warpdrop_core::core::{build_manifest_multi, SourceReader, DEFAULT_CHUNK_SIZE};
 use warpdrop_core::p2p::{
-    discover_lan_peers, pull_from_ticket, spawn_lan_responder, P2pSender, PeerAnnouncement,
-    PeerTicket, DISCOVERY_PORT,
+    pull_from_ticket, spawn_lan_responder, P2pSender, PeerTicket, DISCOVERY_PORT,
 };
 use warpdrop_core::wifi::{generate_token, render_svg_qr, WifiMode, WifiServer};
 
-pub use crate::types::{PullProgressEvent, PullResultInfo, ReceiveSessionInfo, ShareSessionInfo};
+pub use crate::types::{
+    BrowseRootInput, BrowseSessionInfo, PullProgressEvent, PullResultInfo, ReceiveSessionInfo,
+    ShareSessionInfo,
+};
 
-struct ActiveP2p {
+pub(crate) struct ActiveP2p {
     sender: Arc<P2pSender>,
     task: JoinHandle<()>,
     stop_tx: watch::Sender<bool>,
     discovery_task: Option<JoinHandle<()>>,
 }
 
-struct ActiveSession {
-    wifi_task: JoinHandle<()>,
-    p2p: Option<ActiveP2p>,
+pub(crate) struct ActiveSession {
+    pub(crate) wifi_task: JoinHandle<()>,
+    pub(crate) p2p: Option<ActiveP2p>,
 }
 
 impl ActiveSession {
-    fn stop(self) {
+    pub(crate) fn stop(self) {
         self.wifi_task.abort();
         if let Some(p2p) = self.p2p {
             let _ = p2p.stop_tx.send(true);
@@ -43,10 +44,10 @@ impl ActiveSession {
 }
 
 pub struct AppService {
-    bind_ip: Ipv4Addr,
-    discovery_port: u16,
+    pub(crate) bind_ip: Ipv4Addr,
+    pub(crate) discovery_port: u16,
     enable_stun: bool,
-    session: Mutex<Option<ActiveSession>>,
+    pub(crate) session: Mutex<Option<ActiveSession>>,
     active_pull: Mutex<Option<AbortHandle>>,
 }
 
@@ -73,28 +74,36 @@ impl AppService {
 
     pub async fn start_share(&self, paths: Vec<String>) -> Result<ShareSessionInfo> {
         if paths.is_empty() {
-            bail!("Select a file or folder to share");
+            bail!("Select at least one file or folder to share");
         }
-        if paths.len() > 1 {
-            bail!("Select a single file or folder to share");
+        let mut sources = Vec::with_capacity(paths.len());
+        for raw in paths {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let p = PathBuf::from(trimmed);
+            if !p.exists() {
+                bail!("Path does not exist: {}", p.display());
+            }
+            sources.push(p);
         }
-
-        let source_path = PathBuf::from(&paths[0]);
-        if !source_path.exists() {
-            bail!("Path does not exist: {}", source_path.display());
+        if sources.is_empty() {
+            bail!("Select at least one file or folder to share");
         }
 
         self.stop_session().await;
 
-        let index_path = source_path.clone();
-        let manifest =
-            tokio::task::spawn_blocking(move || build_manifest(&index_path, DEFAULT_CHUNK_SIZE))
-                .await
-                .context("indexing task failed")??;
+        let index_sources = sources.clone();
+        let (manifest, disk_paths) = tokio::task::spawn_blocking(move || {
+            build_manifest_multi(&index_sources, DEFAULT_CHUNK_SIZE)
+        })
+        .await
+        .context("indexing task failed")??;
         let file_count = manifest.files.len();
         let total_bytes = manifest.total_bytes;
         let root_name = manifest.root_name.clone();
-        let reader = Arc::new(SourceReader::new(&source_path, manifest)?);
+        let reader = Arc::new(SourceReader::from_paths(disk_paths, manifest)?);
 
         let bind_addr = SocketAddr::V4(SocketAddrV4::new(self.bind_ip, 0));
         let token = generate_token();
@@ -103,7 +112,7 @@ impl AppService {
             token,
             WifiMode::Share {
                 reader: reader.clone(),
-                source_root: source_path,
+                source_root: sources[0].clone(),
             },
         )
         .await?;
@@ -186,17 +195,6 @@ impl AppService {
             urls,
             output_dir: dir.to_string_lossy().into_owned(),
         })
-    }
-
-    pub async fn stop_session(&self) {
-        if let Some(session) = self.session.lock().await.take() {
-            session.stop();
-        }
-    }
-
-    pub async fn scan_peers(&self, timeout_ms: Option<u64>) -> Result<Vec<PeerAnnouncement>> {
-        let wait = Duration::from_millis(timeout_ms.unwrap_or(800).clamp(100, 10_000));
-        discover_lan_peers(self.discovery_port, wait).await
     }
 
     pub async fn pull_peer<F>(

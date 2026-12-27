@@ -40,7 +40,6 @@ async fn start_share_runs_wifi_and_p2p_and_renders_svg_qr() {
     assert_eq!(share.total_bytes, payload.len() as u64);
     assert_eq!(share.file_count, 1);
 
-    // Verify Wi-Fi HTTP share server is simultaneously serving the manifest
     let (base, token) = loopback_url(&share.urls[0]);
     let client = reqwest::Client::new();
     let info_res = client
@@ -52,7 +51,6 @@ async fn start_share_runs_wifi_and_p2p_and_renders_svg_qr() {
     let info_json: serde_json::Value = info_res.json().await.unwrap();
     assert_eq!(info_json["mode"], "share");
 
-    // Verify QUIC P2P pull completes with progress events and matching BLAKE3 bytes
     let events: Arc<Mutex<Vec<PullProgressEvent>>> = Arc::new(Mutex::new(Vec::new()));
     let ev_cl = events.clone();
     let pulled = svc
@@ -79,8 +77,7 @@ async fn start_share_runs_wifi_and_p2p_and_renders_svg_qr() {
 #[tokio::test]
 async fn start_receive_serves_dropzone_and_accepts_qr() {
     let out_dir = tempdir().unwrap();
-    let disc_port = reserve_udp_port();
-    let svc = AppService::with_options(Ipv4Addr::LOCALHOST, disc_port, false);
+    let svc = AppService::with_options(Ipv4Addr::LOCALHOST, reserve_udp_port(), false);
 
     let rx = svc
         .start_receive(out_dir.path().to_string_lossy().into_owned())
@@ -92,7 +89,6 @@ async fn start_receive_serves_dropzone_and_accepts_qr() {
     let (base, token) = loopback_url(&rx.urls[0]);
     let res = reqwest::get(format!("{base}/s/{token}")).await.unwrap();
     assert!(res.status().is_success());
-
     svc.stop_session().await;
 }
 
@@ -102,8 +98,7 @@ async fn scan_peers_discovers_active_share_session() {
     let file_path = src_dir.path().join("photo.jpg");
     fs::write(&file_path, b"warpdrop-discovery-payload").unwrap();
 
-    let disc_port = reserve_udp_port();
-    let svc = AppService::with_options(Ipv4Addr::LOCALHOST, disc_port, false);
+    let svc = AppService::with_options(Ipv4Addr::LOCALHOST, reserve_udp_port(), false);
     let share = svc
         .start_share(vec![file_path.to_string_lossy().into_owned()])
         .await
@@ -116,6 +111,59 @@ async fn scan_peers_discovers_active_share_session() {
             .any(|p| p.ticket == share.ticket && p.root_name == "photo.jpg"),
         "expected active share session in radar results: {peers:?}"
     );
+    svc.stop_session().await;
+}
 
+#[tokio::test]
+async fn start_share_accepts_multiple_files_and_folders() {
+    let base = tempdir().unwrap();
+    let f1 = base.path().join("a.txt");
+    let dir = base.path().join("docs");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(&f1, b"alpha").unwrap();
+    fs::write(dir.join("b.txt"), b"beta").unwrap();
+
+    let svc = AppService::with_options(Ipv4Addr::LOCALHOST, reserve_udp_port(), false);
+    let share = svc
+        .start_share(vec![
+            f1.to_string_lossy().into_owned(),
+            dir.to_string_lossy().into_owned(),
+        ])
+        .await
+        .unwrap();
+    assert_eq!(share.file_count, 2);
+    assert_eq!(share.total_bytes, 9);
+    assert_eq!(share.root_name, "WarpDrop-2-items");
+    svc.stop_session().await;
+}
+
+#[tokio::test]
+async fn start_browse_serves_xplore_roots_and_list() {
+    let base = tempdir().unwrap();
+    fs::write(base.path().join("sample.txt"), b"hi").unwrap();
+
+    let svc = AppService::with_options(Ipv4Addr::LOCALHOST, reserve_udp_port(), false);
+    let br = svc
+        .start_browse(
+            Some(vec![warpdrop_app_lib::types::BrowseRootInput {
+                id: "t1".into(),
+                label: "Temp".into(),
+                path: base.path().to_string_lossy().into_owned(),
+            }]),
+            false,
+        )
+        .await
+        .unwrap();
+    assert!(br.qr_svg.trim_start().starts_with("<svg"));
+    assert_eq!(br.roots.len(), 1);
+
+    let (base_url, token) = loopback_url(&br.urls[0]);
+    let list: serde_json::Value = reqwest::get(format!("{base_url}/api/{token}/fs/list?root=t1"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(list["entries"][0]["name"], "sample.txt");
     svc.stop_session().await;
 }

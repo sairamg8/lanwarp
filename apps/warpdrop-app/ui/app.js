@@ -2,7 +2,7 @@
   const api = window.WarpDropAPI;
   const $ = (id) => document.getElementById(id);
 
-  let selectedSharePath = "";
+  let selectedSharePaths = [];
   let pullActive = false;
   let lastPullPaused = false;
   let radarTimer = null;
@@ -47,7 +47,7 @@
     document.querySelectorAll(".tab").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === name);
     });
-    ["send", "receive", "radar", "pull"].forEach((t) => {
+    ["send", "receive", "browse", "radar", "pull"].forEach((t) => {
       $(`panel-${t}`).hidden = t !== name;
     });
     if (radarTimer) {
@@ -57,32 +57,70 @@
     if (name === "radar") {
       scanPeers();
       radarTimer = setInterval(scanPeers, 4000);
+    } else if (name === "browse" && window.WarpDropBrowseTab) {
+      window.WarpDropBrowseTab.refreshRoots();
     }
   }
 
-  function setSharePath(path) {
-    selectedSharePath = path || "";
-    $("share-selected-path").textContent = selectedSharePath || "No path selected";
-    $("btn-start-share").disabled = !selectedSharePath;
+  function renderShareQueue() {
+    const ul = $("share-queue");
+    ul.textContent = "";
+    selectedSharePaths.forEach((p, idx) => {
+      const li = document.createElement("li");
+      li.className = "peer-row";
+      const meta = document.createElement("div");
+      meta.className = "peer-meta";
+      const name = document.createElement("div");
+      name.className = "peer-name";
+      name.textContent = p.split(/[\\/]/).filter(Boolean).pop() || p;
+      const sub = document.createElement("div");
+      sub.className = "peer-sub";
+      sub.textContent = p;
+      meta.append(name, sub);
+
+      const rm = document.createElement("button");
+      rm.className = "btn btn-sm btn-ghost";
+      rm.textContent = "\u00d7";
+      rm.title = "Remove";
+      rm.addEventListener("click", () => {
+        selectedSharePaths.splice(idx, 1);
+        renderShareQueue();
+      });
+      li.append(meta, rm);
+      ul.appendChild(li);
+    });
+    $("btn-start-share").disabled = selectedSharePaths.length === 0;
+    $("btn-clear-share").hidden = selectedSharePaths.length === 0;
+  }
+
+  function addSharePaths(paths) {
+    (paths || []).forEach((p) => {
+      if (p && !selectedSharePaths.includes(p)) {
+        selectedSharePaths.push(p);
+      }
+    });
+    renderShareQueue();
   }
 
   async function startShare() {
-    if (!selectedSharePath) return;
+    if (!selectedSharePaths.length) return;
     showNotice("");
     $("btn-start-share").disabled = true;
     try {
-      const info = await api.startShare([selectedSharePath]);
+      const info = await api.startShare(selectedSharePaths);
       renderQr("share-qr", info.qr_svg);
       $("share-root-name").textContent = info.root_name;
       $("share-stats").textContent = `${info.file_count} file(s) • ${formatBytes(info.total_bytes)}`;
       $("share-url").value = info.urls[0] || "";
       $("share-ticket").value = info.ticket;
       $("share-result").hidden = false;
+      $("receive-result").hidden = true;
+      $("browse-result").hidden = true;
       setStatus("Sharing", true);
     } catch (err) {
       showNotice(String(err), "error");
     } finally {
-      $("btn-start-share").disabled = !selectedSharePath;
+      $("btn-start-share").disabled = selectedSharePaths.length === 0;
     }
   }
 
@@ -98,6 +136,8 @@
       renderQr("receive-qr", info.qr_svg);
       $("receive-url").value = info.urls[0] || "";
       $("receive-result").hidden = false;
+      $("share-result").hidden = true;
+      $("browse-result").hidden = true;
       setStatus("Receiving", true);
     } catch (err) {
       showNotice(String(err), "error");
@@ -109,6 +149,7 @@
       await api.stopSession();
       $("share-result").hidden = true;
       $("receive-result").hidden = true;
+      $("browse-result").hidden = true;
       setStatus("Idle", false);
       showNotice("Session stopped.", "ok");
     } catch (err) {
@@ -132,6 +173,7 @@
         const li = document.createElement("li");
         li.className = "peer-row";
         const meta = document.createElement("div");
+        meta.className = "peer-meta";
         const title = document.createElement("div");
         title.className = "peer-name";
         title.textContent = peer.root_name;
@@ -139,7 +181,6 @@
         sub.className = "peer-sub";
         sub.textContent = `${formatBytes(peer.total_bytes)} • ${peer.sender_addr || "local"}`;
         meta.append(title, sub);
-
         const btn = document.createElement("button");
         btn.className = "btn btn-primary";
         btn.textContent = "Pull";
@@ -209,15 +250,6 @@
     }
   }
 
-  async function pausePull() {
-    if (!pullActive) return;
-    try {
-      await api.cancelPull();
-    } catch (err) {
-      showNotice(String(err), "error");
-    }
-  }
-
   function wireEvents() {
     document.querySelectorAll(".tab").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -232,40 +264,35 @@
         setTimeout(() => { btn.textContent = orig; }, 1200);
       });
     });
-
-    $("btn-pick-share-file").addEventListener("click", async () => {
-      const p = await api.pickPath(false);
-      if (p) setSharePath(p);
-    });
-    $("btn-pick-share-folder").addEventListener("click", async () => {
-      const p = await api.pickPath(true);
-      if (p) setSharePath(p);
-    });
-    $("btn-pick-receive-dir").addEventListener("click", async () => {
-      const p = await api.pickPath(true);
-      if (p) $("receive-dir").value = p;
-    });
-    $("btn-pick-pull-dir").addEventListener("click", async () => {
-      const p = await api.pickPath(true);
-      if (p) $("pull-dir").value = p;
-    });
-
+    $("btn-pick-share-file").addEventListener("click", async () => addSharePaths(await api.pickPaths(false)));
+    $("btn-pick-share-folder").addEventListener("click", async () => addSharePaths(await api.pickPaths(true)));
+    $("btn-clear-share").addEventListener("click", () => { selectedSharePaths = []; renderShareQueue(); });
+    $("btn-pick-receive-dir").addEventListener("click", async () => { const p = await api.pickPath(true); if (p) $("receive-dir").value = p; });
+    $("btn-pick-pull-dir").addEventListener("click", async () => { const p = await api.pickPath(true); if (p) $("pull-dir").value = p; });
     $("btn-start-share").addEventListener("click", startShare);
     $("btn-start-receive").addEventListener("click", startReceive);
     $("btn-stop-session").addEventListener("click", stopSession);
     $("btn-scan-peers").addEventListener("click", scanPeers);
     $("btn-start-pull").addEventListener("click", startPull);
-    $("btn-pause-pull").addEventListener("click", pausePull);
+    $("btn-pause-pull").addEventListener("click", () => { if (pullActive) api.cancelPull().catch((e) => showNotice(String(e), "error")); });
 
     api.onProgress(updateProgressUI).catch(() => {});
     api.onDragDrop((payload) => {
       if (payload && payload.paths && payload.paths.length > 0) {
-        setSharePath(payload.paths[0]);
+        addSharePaths(payload.paths);
         switchTab("send");
       }
     }).catch(() => {});
   }
 
   wireEvents();
-  window.WarpDropApp = { setSharePath, switchTab };
+  window.WarpDropApp = {
+    addSharePaths,
+    setSharePath: (p) => addSharePaths(p ? [p] : []),
+    switchTab,
+    renderQr,
+    setStatus,
+    showNotice,
+    formatBytes,
+  };
 })();

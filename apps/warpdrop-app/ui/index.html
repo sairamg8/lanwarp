@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>WarpDrop</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -11,36 +11,38 @@
     <header class="topbar">
       <div class="brand">
         <div class="logo-badge">WD</div>
-        <div>
+        <div class="brand-text">
           <h1>WarpDrop</h1>
-          <p class="subtitle">Wi-Fi QR &bull; LAN Radar &bull; QUIC P2P</p>
+          <p class="subtitle">Wi-Fi QR &bull; File Manager &bull; QUIC P2P</p>
         </div>
       </div>
       <div class="topbar-actions">
         <span class="status-pill" id="session-status">Idle</span>
-        <button class="btn btn-ghost" id="btn-stop-session" hidden>Stop Session</button>
+        <button class="btn btn-ghost btn-sm" id="btn-stop-session" hidden>Stop</button>
       </div>
     </header>
 
     <nav class="tabs" role="tablist">
-      <button class="tab active" data-tab="send" role="tab">Send / QR Share</button>
-      <button class="tab" data-tab="receive" role="tab">Receive Dropzone</button>
-      <button class="tab" data-tab="radar" role="tab">Nearby Radar</button>
-      <button class="tab" data-tab="pull" role="tab">Pull by Ticket</button>
+      <button class="tab active" data-tab="send" role="tab">Send / QR</button>
+      <button class="tab" data-tab="receive" role="tab">Receive</button>
+      <button class="tab" data-tab="browse" role="tab">Wi-Fi Manager</button>
+      <button class="tab" data-tab="radar" role="tab">Radar</button>
+      <button class="tab" data-tab="pull" role="tab">Pull</button>
     </nav>
 
     <p class="notice" id="notice" hidden></p>
 
     <section class="card panel" id="panel-send">
       <div class="dropzone" id="send-dropzone">
-        <p class="drop-title">Drop a file or folder here</p>
-        <p class="drop-hint">Launches offline Wi-Fi QR server + parallel QUIC P2P simultaneously</p>
+        <p class="drop-title">Drop files or folders here</p>
+        <p class="drop-hint">Queue multiple files and folders — serves Wi-Fi ZIP64 + QUIC P2P together</p>
         <div class="btn-row">
-          <button class="btn" id="btn-pick-share-file">Pick File</button>
-          <button class="btn" id="btn-pick-share-folder">Pick Folder</button>
+          <button class="btn" id="btn-pick-share-file">Add Files</button>
+          <button class="btn" id="btn-pick-share-folder">Add Folders</button>
+          <button class="btn btn-ghost" id="btn-clear-share" hidden>Clear</button>
         </div>
-        <p class="selected-path" id="share-selected-path">No path selected</p>
       </div>
+      <ul class="peer-list" id="share-queue"></ul>
       <div class="action-row">
         <button class="btn btn-primary" id="btn-start-share" disabled>Start Sharing</button>
       </div>
@@ -78,7 +80,7 @@
         <div class="qr-box" id="receive-qr"></div>
         <div class="meta-col">
           <h3>Dropzone Ready</h3>
-          <p class="muted">Scan with any phone camera to upload at full Wi-Fi speed with auto-resume.</p>
+          <p class="muted">Scan on any device to upload N files or nested folders with auto-resume.</p>
           <label class="field-label">Upload URL</label>
           <div class="copy-row">
             <input class="input mono" id="receive-url" readonly>
@@ -88,11 +90,52 @@
       </div>
     </section>
 
+    <section class="card panel" id="panel-browse" hidden>
+      <div class="panel-head">
+        <div>
+          <h3>X-plore Style Wi-Fi File Manager</h3>
+          <p class="muted">Browse storage, upload/download multiple files &amp; folders, create, rename, delete from any browser</p>
+        </div>
+      </div>
+
+      <div class="perm-banner" id="browse-perm-banner" hidden>
+        <div>
+          <strong>All Files Access needed</strong>
+          <p class="muted">Grant storage access so browsers can view Internal Storage &amp; SD cards (no Location needed).</p>
+        </div>
+        <button class="btn btn-primary" id="btn-grant-all-files">Grant Access</button>
+      </div>
+
+      <label class="chk-row">
+        <input type="checkbox" id="browse-readonly">
+        <span>Read-only mode (disable upload, rename, delete, new folder)</span>
+      </label>
+
+      <div class="roots-preview" id="browse-roots-preview"></div>
+
+      <div class="action-row">
+        <button class="btn btn-primary" id="btn-start-browse">Start Wi-Fi File Manager</button>
+      </div>
+
+      <div class="result-grid" id="browse-result" hidden>
+        <div class="qr-box" id="browse-qr"></div>
+        <div class="meta-col">
+          <h3>Wi-Fi File Manager Active</h3>
+          <p class="muted">Open this URL on your laptop or phone browser to manage files over local Wi-Fi.</p>
+          <label class="field-label">Browser URL</label>
+          <div class="copy-row">
+            <input class="input mono" id="browse-url" readonly>
+            <button class="btn" data-copy="browse-url">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="card panel" id="panel-radar" hidden>
       <div class="panel-head">
         <div>
           <h3>Local Wi-Fi / LAN Radar</h3>
-          <p class="muted">Discovers active WarpDrop senders over UDP multicast and broadcast</p>
+          <p class="muted">Discovers active WarpDrop senders over UDP multicast &amp; subnet broadcast</p>
         </div>
         <button class="btn btn-primary" id="btn-scan-peers">Scan Now</button>
       </div>
@@ -143,6 +186,7 @@
 
   <script src="api.js"></script>
   <script src="app.js"></script>
+  <script src="browse-tab.js"></script>
   <script src="android.js"></script>
 </body>
 </html>

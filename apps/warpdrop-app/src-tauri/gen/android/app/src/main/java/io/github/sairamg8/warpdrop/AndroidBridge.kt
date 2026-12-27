@@ -17,5 +17,17 @@ class AndroidBridge(private val activity: MainActivity) {
   fun consumeSharedPath(): String = activity.consumeSharedPath() ?: ""
 
   @JavascriptInterface
+  fun consumeSharedPathsJson(): String = activity.consumeSharedPathsJson()
+
+  @JavascriptInterface
+  fun hasAllFilesAccess(): Boolean = activity.hasAllFilesAccess()
+
+  @JavascriptInterface
+  fun requestAllFilesAccess() = activity.runOnUiThread { activity.requestAllFilesAccess() }
+
+  @JavascriptInterface
+  fun storageRootsJson(): String = activity.storageRootsJson()
+
+  @JavascriptInterface
   fun pickFiles() = activity.runOnUiThread { activity.pickFiles() }
 }

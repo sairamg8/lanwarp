@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use warpdrop_core::wifi::BrowseRootStatus;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShareSessionInfo {
@@ -15,6 +16,21 @@ pub struct ReceiveSessionInfo {
     pub qr_svg: String,
     pub urls: Vec<String>,
     pub output_dir: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BrowseRootInput {
+    pub id: String,
+    pub label: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BrowseSessionInfo {
+    pub qr_svg: String,
+    pub urls: Vec<String>,
+    pub roots: Vec<BrowseRootStatus>,
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

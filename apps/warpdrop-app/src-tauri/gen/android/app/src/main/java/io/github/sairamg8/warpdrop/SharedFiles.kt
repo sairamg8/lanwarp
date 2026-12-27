@@ -43,23 +43,28 @@ object SharedFiles {
    * several return a `WarpDrop-share` folder holding all of them.
    */
   fun importUris(ctx: Context, uris: List<Uri>): String? {
-    if (uris.isEmpty()) return null
+    val copied = importUrisList(ctx, uris)
+    return when {
+      copied.isEmpty() -> null
+      copied.size == 1 -> copied[0]
+      else -> File(copied[0]).parent
+    }
+  }
+
+  /** Copies URIs into a timestamped cache batch and returns all resulting file paths. */
+  fun importUrisList(ctx: Context, uris: List<Uri>): List<String> {
+    if (uris.isEmpty()) return emptyList()
     val batch = File(ctx.cacheDir, "$ROOT/${System.currentTimeMillis()}/WarpDrop-share")
     batch.mkdirs()
     val used = HashSet<String>()
-    var last: File? = null
+    val paths = ArrayList<String>(uris.size)
     for (uri in uris) {
       val dest = File(batch, uniqueName(displayName(ctx, uri), used))
       val input = ctx.contentResolver.openInputStream(uri) ?: continue
       input.use { src -> dest.outputStream().use { src.copyTo(it, 1 shl 20) } }
-      last = dest
+      paths.add(dest.absolutePath)
     }
-    val count = batch.listFiles()?.size ?: 0
-    return when {
-      count == 0 -> null
-      count == 1 -> last?.absolutePath
-      else -> batch.absolutePath
-    }
+    return paths
   }
 
   private fun displayName(ctx: Context, uri: Uri): String {
