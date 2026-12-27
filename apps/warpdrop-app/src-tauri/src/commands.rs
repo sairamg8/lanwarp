@@ -4,9 +4,11 @@ use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
 use warpdrop_core::p2p::PeerAnnouncement;
+use warpdrop_core::wifi::{detect_default_roots, BrowseRoot, BrowseRootStatus};
 
 use crate::service::{
-    AppService, PullProgressEvent, PullResultInfo, ReceiveSessionInfo, ShareSessionInfo,
+    AppService, BrowseRootInput, BrowseSessionInfo, PullProgressEvent, PullResultInfo,
+    ReceiveSessionInfo, ShareSessionInfo,
 };
 
 pub const PROGRESS_EVENT: &str = "warpdrop://progress";
@@ -28,6 +30,26 @@ pub async fn start_receive(
         .start_receive(out_dir)
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn start_browse(
+    state: State<'_, Arc<AppService>>,
+    roots: Option<Vec<BrowseRootInput>>,
+    read_only: Option<bool>,
+) -> Result<BrowseSessionInfo, String> {
+    state
+        .start_browse(roots, read_only.unwrap_or(false))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn list_default_roots() -> Result<Vec<BrowseRootStatus>, String> {
+    Ok(detect_default_roots()
+        .iter()
+        .map(BrowseRoot::with_status)
+        .collect())
 }
 
 #[tauri::command]
@@ -89,7 +111,6 @@ pub async fn pick_path(app: AppHandle, directory: bool) -> Result<Option<String>
     let (tx, rx) = oneshot::channel();
     let builder = app.dialog().file();
     if directory {
-        // Folder picking is desktop-only; Android's ui/android.js supplies a default folder.
         #[cfg(desktop)]
         builder.pick_folder(move |choice| {
             let _ = tx.send(choice.map(|p| p.to_string()));
@@ -105,4 +126,38 @@ pub async fn pick_path(app: AppHandle, directory: bool) -> Result<Option<String>
         });
     }
     rx.await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn pick_paths(app: AppHandle, directory: bool) -> Result<Vec<String>, String> {
+    #[cfg(mobile)]
+    {
+        let _ = (app, directory);
+        return Ok(Vec::new());
+    }
+    #[cfg(desktop)]
+    {
+        let (tx, rx) = oneshot::channel();
+        let builder = app.dialog().file();
+        if directory {
+            builder.pick_folders(move |choices| {
+                let list = choices
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|p| p.to_string())
+                    .collect();
+                let _ = tx.send(list);
+            });
+        } else {
+            builder.pick_files(move |choices| {
+                let list = choices
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|p| p.to_string())
+                    .collect();
+                let _ = tx.send(list);
+            });
+        }
+        rx.await.map_err(|e| e.to_string())
+    }
 }
