@@ -1,0 +1,33 @@
+[package]
+name = "lanwarp-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Cross-platform desktop and mobile GUI for LanWarp powered by Tauri v2"
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "lanwarp_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "lanwarp-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
+tokio.workspace = true
+lanwarp-core.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+tempfile.workspace = true

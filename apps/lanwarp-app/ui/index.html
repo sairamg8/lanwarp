@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>LanWarp</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo-badge">LW</div>
+        <div class="brand-text">
+          <h1>LanWarp</h1>
+          <p class="subtitle">Wi-Fi QR &bull; File Manager &bull; QUIC P2P</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="status-pill" id="session-status">Idle</span>
+        <button class="btn btn-ghost btn-sm" id="btn-stop-session" hidden>Stop</button>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="send" role="tab">Send / QR</button>
+      <button class="tab" data-tab="receive" role="tab">Receive</button>
+      <button class="tab" data-tab="browse" role="tab">Wi-Fi Manager</button>
+      <button class="tab" data-tab="radar" role="tab">Radar</button>
+      <button class="tab" data-tab="pull" role="tab">Pull</button>
+    </nav>
+
+    <p class="notice" id="notice" hidden></p>
+
+    <section class="card panel" id="panel-send">
+      <div class="dropzone" id="send-dropzone">
+        <p class="drop-title">Drop files or folders here</p>
+        <p class="drop-hint">Queue multiple files and folders — serves Wi-Fi ZIP64 + QUIC P2P together</p>
+        <div class="btn-row">
+          <button class="btn" id="btn-pick-share-file">Add Files</button>
+          <button class="btn" id="btn-pick-share-folder">Add Folders</button>
+          <button class="btn btn-ghost" id="btn-clear-share" hidden>Clear</button>
+        </div>
+      </div>
+      <ul class="peer-list" id="share-queue"></ul>
+      <div class="action-row">
+        <button class="btn btn-primary" id="btn-start-share" disabled>Start Sharing</button>
+      </div>
+
+      <div class="result-grid" id="share-result" hidden>
+        <div class="qr-box" id="share-qr"></div>
+        <div class="meta-col">
+          <h3 id="share-root-name"></h3>
+          <p class="mono muted" id="share-stats"></p>
+          <label class="field-label">Short URL (or scan QR)</label>
+          <div class="copy-row">
+            <input class="input mono" id="share-url" readonly>
+            <button class="btn" data-copy="share-url">Copy</button>
+          </div>
+          <label class="field-label">4-Digit PIN</label>
+          <div class="copy-row">
+            <input class="input mono pin-code" id="share-pin" readonly>
+            <button class="btn" data-copy="share-pin">Copy</button>
+          </div>
+          <p class="muted">Scan QR for instant open — or type URL + 4-digit PIN.</p>
+          <label class="field-label">QUIC P2P Ticket</label>
+          <div class="copy-row">
+            <input class="input mono" id="share-ticket" readonly>
+            <button class="btn" data-copy="share-ticket">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card panel" id="panel-receive" hidden>
+      <label class="field-label">Destination Folder</label>
+      <div class="copy-row">
+        <input class="input mono" id="receive-dir" placeholder="Choose folder to save incoming files">
+        <button class="btn" id="btn-pick-receive-dir">Browse</button>
+      </div>
+      <div class="action-row">
+        <button class="btn btn-primary" id="btn-start-receive">Start Dropzone</button>
+      </div>
+
+      <div class="result-grid" id="receive-result" hidden>
+        <div class="qr-box" id="receive-qr"></div>
+        <div class="meta-col">
+          <h3>Dropzone Ready</h3>
+          <p class="muted">Scan on any device to upload N files or nested folders with auto-resume.</p>
+          <label class="field-label">Short URL (or scan QR)</label>
+          <div class="copy-row">
+            <input class="input mono" id="receive-url" readonly>
+            <button class="btn" data-copy="receive-url">Copy</button>
+          </div>
+          <label class="field-label">4-Digit PIN</label>
+          <div class="copy-row">
+            <input class="input mono pin-code" id="receive-pin" readonly>
+            <button class="btn" data-copy="receive-pin">Copy</button>
+          </div>
+          <p class="muted">Scan QR for instant open — or type URL + 4-digit PIN.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card panel" id="panel-browse" hidden>
+      <div class="panel-head">
+        <div>
+          <h3>X-plore Style Wi-Fi File Manager</h3>
+          <p class="muted">Browse storage, upload/download multiple files &amp; folders, create, rename, delete from any browser</p>
+        </div>
+      </div>
+
+      <div class="perm-banner" id="browse-perm-banner" hidden>
+        <div>
+          <strong>All Files Access needed</strong>
+          <p class="muted">Grant storage access so browsers can view Internal Storage &amp; SD cards (no Location needed).</p>
+        </div>
+        <button class="btn btn-primary" id="btn-grant-all-files">Grant Access</button>
+      </div>
+
+      <label class="chk-row">
+        <input type="checkbox" id="browse-readonly">
+        <span>Read-only mode (disable upload, rename, delete, new folder)</span>
+      </label>
+
+      <div class="roots-preview" id="browse-roots-preview"></div>
+
+      <div class="action-row">
+        <button class="btn btn-primary" id="btn-start-browse">Start Wi-Fi File Manager</button>
+      </div>
+
+      <div class="result-grid" id="browse-result" hidden>
+        <div class="qr-box" id="browse-qr"></div>
+        <div class="meta-col">
+          <h3>Wi-Fi File Manager Active</h3>
+          <p class="muted">Open this URL on your laptop or phone browser to manage files over local Wi-Fi.</p>
+          <label class="field-label">Short URL (or scan QR)</label>
+          <div class="copy-row">
+            <input class="input mono" id="browse-url" readonly>
+            <button class="btn" data-copy="browse-url">Copy</button>
+          </div>
+          <label class="field-label">4-Digit PIN</label>
+          <div class="copy-row">
+            <input class="input mono pin-code" id="browse-pin" readonly>
+            <button class="btn" data-copy="browse-pin">Copy</button>
+          </div>
+          <p class="muted">Scan QR for instant open — or type URL + 4-digit PIN.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card panel" id="panel-radar" hidden>
+      <div class="panel-head">
+        <div>
+          <h3>Local Wi-Fi / LAN Radar</h3>
+          <p class="muted">Discovers active LanWarp senders over UDP multicast &amp; subnet broadcast</p>
+        </div>
+        <button class="btn btn-primary" id="btn-scan-peers">Scan Now</button>
+      </div>
+      <div class="perm-banner" id="radar-perm-banner" hidden>
+        <div>
+          <strong>Local Network Access needed</strong>
+          <p class="muted">Allow Nearby/Local Network access on Android 17+ so Radar can find devices on Wi-Fi.</p>
+        </div>
+        <button class="btn btn-primary" id="btn-grant-local-net">Grant Access</button>
+      </div>
+      <ul class="peer-list" id="peer-list">
+        <li class="empty-row">Click Scan Now to discover nearby senders.</li>
+      </ul>
+    </section>
+
+    <section class="card panel" id="panel-pull" hidden>
+      <label class="field-label">Peer Ticket (or <code>auto</code>)</label>
+      <input class="input mono" id="pull-ticket" placeholder="lw1:... or auto">
+      <div class="two-col">
+        <div>
+          <label class="field-label">Destination Folder</label>
+          <div class="copy-row">
+            <input class="input mono" id="pull-dir" placeholder="Save incoming payload to...">
+            <button class="btn" id="btn-pick-pull-dir">Browse</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Parallel QUIC Streams</label>
+          <select class="input" id="pull-streams">
+            <option value="4">4 streams</option>
+            <option value="8" selected>8 streams</option>
+            <option value="16">16 streams</option>
+          </select>
+        </div>
+      </div>
+      <div class="action-row">
+        <button class="btn btn-primary" id="btn-start-pull">Pull Payload</button>
+        <button class="btn btn-ghost" id="btn-pause-pull" hidden>Pause</button>
+      </div>
+
+      <div class="progress-card" id="pull-progress" hidden>
+        <div class="progress-top">
+          <strong id="pull-status-label">Transferring...</strong>
+          <span class="mono accent" id="pull-speed">0.0 MiB/s</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" id="pull-bar"></div></div>
+        <div class="progress-meta">
+          <span id="pull-bytes">0 B / 0 B</span>
+          <span id="pull-pct">0.0%</span>
+        </div>
+      </div>
+      <ul class="peer-list" id="pull-files"></ul>
+    </section>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+  <script src="pull-radar.js"></script>
+  <script src="browse-tab.js"></script>
+  <script src="android.js"></script>
+</body>
+</html>

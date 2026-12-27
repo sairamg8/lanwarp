@@ -1,6 +1,6 @@
-# Contributing to WarpDrop
+# Contributing to LanWarp
 
-Thank you for contributing to WarpDrop!
+Thank you for contributing to LanWarp!
 
 ## Development Workflow
 

@@ -1859,6 +1859,57 @@ dependencies = [
 ]
 
 [[package]]
+name = "lanwarp-app"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "lanwarp-core",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "lanwarp-cli"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "lanwarp-core",
+ "tokio",
+]
+
+[[package]]
+name = "lanwarp-core"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "blake3",
+ "bytes",
+ "hex",
+ "if-addrs",
+ "libc",
+ "qrcode",
+ "quinn",
+ "rand 0.8.8",
+ "rcgen",
+ "reqwest 0.12.28",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "libappindicator"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4217,57 +4268,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec4cdd0dd910afe868b7ef477227d8d538b46b3075031afee8a9f2acb0a2ed0b"
 dependencies = [
  "try-lock",
-]
-
-[[package]]
-name = "warpdrop-app"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tempfile",
- "tokio",
- "warpdrop-core",
-]
-
-[[package]]
-name = "warpdrop-cli"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "clap",
- "tokio",
- "warpdrop-core",
-]
-
-[[package]]
-name = "warpdrop-core"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "axum",
- "base64 0.22.1",
- "blake3",
- "bytes",
- "hex",
- "if-addrs",
- "libc",
- "qrcode",
- "quinn",
- "rand 0.8.8",
- "rcgen",
- "reqwest 0.12.28",
- "rustls",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-util",
 ]
 
 [[package]]

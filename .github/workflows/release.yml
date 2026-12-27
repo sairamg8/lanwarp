@@ -46,13 +46,13 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
       - name: Build CLI release binary
-        run: cargo build --release --package warpdrop-cli --target ${{ matrix.target }}
+        run: cargo build --release --package lanwarp-cli --target ${{ matrix.target }}
       - name: Package Unix archive
         if: runner.os != 'Windows'
         run: |
-          STAGE="warpdrop-${{ github.ref_name }}-${{ matrix.target }}"
+          STAGE="lanwarp-${{ github.ref_name }}-${{ matrix.target }}"
           mkdir -p "$STAGE"
-          cp "target/${{ matrix.target }}/release/warpdrop" "$STAGE/"
+          cp "target/${{ matrix.target }}/release/lanwarp" "$STAGE/"
           cp README.md LICENSE "$STAGE/"
           tar -czf "${STAGE}.tar.gz" "$STAGE"
           shasum -a 256 "${STAGE}.tar.gz" > "${STAGE}.tar.gz.sha256"
@@ -60,9 +60,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $stage = "warpdrop-${{ github.ref_name }}-${{ matrix.target }}"
+          $stage = "lanwarp-${{ github.ref_name }}-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/warpdrop.exe" $stage
+          Copy-Item "target/${{ matrix.target }}/release/lanwarp.exe" $stage
           Copy-Item README.md, LICENSE $stage
           Compress-Archive -Path $stage -DestinationPath "$stage.zip"
           $hash = (Get-FileHash "$stage.zip" -Algorithm SHA256).Hash.ToLower()
@@ -73,10 +73,10 @@ jobs:
         with:
           generate_release_notes: ${{ matrix.os == 'ubuntu-latest' }}
           files: |
-            warpdrop-*.tar.gz
-            warpdrop-*.tar.gz.sha256
-            warpdrop-*.zip
-            warpdrop-*.zip.sha256
+            lanwarp-*.tar.gz
+            lanwarp-*.tar.gz.sha256
+            lanwarp-*.zip
+            lanwarp-*.zip.sha256
 
   desktop:
     name: Desktop (${{ matrix.os }})
@@ -96,7 +96,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build Tauri desktop bundle
-        working-directory: apps/warpdrop-app
+        working-directory: apps/lanwarp-app
         env:
           NO_STRIP: ${{ runner.os == 'Linux' && 'true' || '' }}
         run: npx --yes @tauri-apps/cli@2 build
@@ -173,8 +173,8 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/warpdrop-release.jks
-            echo "ANDROID_KEYSTORE_PATH=/tmp/warpdrop-release.jks" >> "$GITHUB_ENV"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/lanwarp-release.jks
+            echo "ANDROID_KEYSTORE_PATH=/tmp/lanwarp-release.jks" >> "$GITHUB_ENV"
             echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
@@ -182,11 +182,11 @@ jobs:
             echo "No keystore configured; building unsigned release APK."
           fi
       - name: Build Android ARM64 APK
-        working-directory: apps/warpdrop-app
+        working-directory: apps/lanwarp-app
         run: cargo tauri android build --apk --target aarch64
       - name: Stage Android APK
         run: |
-          APK_DIR="apps/warpdrop-app/src-tauri/gen/android/app/build/outputs/apk/universal/release"
+          APK_DIR="apps/lanwarp-app/src-tauri/gen/android/app/build/outputs/apk/universal/release"
           SRC=""
           if [ -f "$APK_DIR/app-universal-release.apk" ]; then
             SRC="$APK_DIR/app-universal-release.apk"
@@ -198,7 +198,7 @@ jobs:
             exit 1
           fi
           TAG="${{ inputs.release_tag || github.ref_name }}"
-          OUT="warpdrop-${TAG}-android-arm64.apk"
+          OUT="lanwarp-${TAG}-android-arm64.apk"
           cp "$SRC" "$OUT"
           shasum -a 256 "$OUT" > "${OUT}.sha256"
       - name: Upload Android APK
@@ -207,5 +207,5 @@ jobs:
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
-            warpdrop-*-android-arm64.apk
-            warpdrop-*-android-arm64.apk.sha256
+            lanwarp-*-android-arm64.apk
+            lanwarp-*-android-arm64.apk.sha256

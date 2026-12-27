@@ -4,4 +4,4 @@
 *.part.bitfield
 .DS_Store
 .env
-apps/warpdrop-app/src-tauri/gen/schemas/
+apps/lanwarp-app/src-tauri/gen/schemas/
