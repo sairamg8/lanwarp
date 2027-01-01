@@ -1,18 +1,22 @@
 name: Release
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   push:
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing release tag to attach artifacts to (optional)"
+        description: "Existing tag at the tested main commit (optional)"
         required: false
         default: ""
         type: string
       target_jobs:
-        description: "Which jobs to run on manual dispatch"
+        description: "All to publish, or build a single platform as a private artifact"
         required: false
         default: "all"
         type: choice
@@ -22,12 +26,52 @@ on:
           - android
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
+  statuses: read
+
+concurrency:
+  group: lanwarp-publication
+  cancel-in-progress: false
 
 jobs:
+  plan:
+    if: >-
+      github.repository == 'sairamg8/lanwarp' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.select.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          REQUESTED: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash .github/verify-ci.sh
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then REQUESTED=$GITHUB_REF_NAME; fi
+          if [[ -n "$REQUESTED" ]]; then
+            [[ "$REQUESTED" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            test "$(git rev-parse "refs/tags/$REQUESTED^{commit}")" = "$GITHUB_SHA"
+            echo "tag=$REQUESTED" >> "$GITHUB_OUTPUT"
+          else
+            bash .github/release-plan.sh "$(jq -r .version apps/lanwarp-app/src-tauri/tauri.conf.json)"
+          fi
   cli:
     name: CLI (${{ matrix.target }})
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.target_jobs == 'all' }}
+    needs: plan
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+    if: needs.plan.outputs.tag != '' && (github.event_name != 'workflow_dispatch' || inputs.target_jobs == 'all')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -41,6 +85,13 @@ jobs:
             target: x86_64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python .github/version.py
+        shell: bash
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -50,7 +101,7 @@ jobs:
       - name: Package Unix archive
         if: runner.os != 'Windows'
         run: |
-          STAGE="lanwarp-${{ github.ref_name }}-${{ matrix.target }}"
+          STAGE="lanwarp-${{ env.RELEASE_TAG }}-${{ matrix.target }}"
           mkdir -p "$STAGE"
           cp "target/${{ matrix.target }}/release/lanwarp" "$STAGE/"
           cp README.md LICENSE "$STAGE/"
@@ -60,27 +111,27 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $stage = "lanwarp-${{ github.ref_name }}-${{ matrix.target }}"
+          $stage = "lanwarp-${{ env.RELEASE_TAG }}-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/lanwarp.exe" $stage
           Copy-Item README.md, LICENSE $stage
           Compress-Archive -Path $stage -DestinationPath "$stage.zip"
           $hash = (Get-FileHash "$stage.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $stage.zip" | Out-File -Encoding ascii "$stage.zip.sha256"
-      - name: Upload CLI artifacts
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          generate_release_notes: ${{ matrix.os == 'ubuntu-latest' }}
-          files: |
-            lanwarp-*.tar.gz
-            lanwarp-*.tar.gz.sha256
-            lanwarp-*.zip
-            lanwarp-*.zip.sha256
+          name: cli-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            lanwarp-*.tar.gz*
+            lanwarp-*.zip*
 
   desktop:
     name: Desktop (${{ matrix.os }})
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.target_jobs == 'all' || inputs.target_jobs == 'linux-desktop' }}
+    needs: plan
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+    if: needs.plan.outputs.tag != '' && (github.event_name != 'workflow_dispatch' || inputs.target_jobs == 'all' || inputs.target_jobs == 'linux-desktop')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -88,6 +139,13 @@ jobs:
         os: ${{ fromJson(github.event_name == 'workflow_dispatch' && inputs.target_jobs == 'linux-desktop' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python .github/version.py
+        shell: bash
       - name: Install Linux Tauri dependencies
         if: runner.os == 'Linux'
         run: |
@@ -131,19 +189,29 @@ jobs:
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($_.Name)" | Out-File -Encoding ascii "$($_.FullName).sha256"
           }
-      - name: Upload desktop artifacts
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ inputs.release_tag || github.ref_name }}
-          files: dist/*
+          name: desktop-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            dist/*
 
   android:
     name: Android (arm64)
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.target_jobs == 'all' || inputs.target_jobs == 'android' }}
+    needs: plan
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+    if: needs.plan.outputs.tag != '' && (github.event_name != 'workflow_dispatch' || inputs.target_jobs == 'all' || inputs.target_jobs == 'android')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python .github/version.py
+        shell: bash
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -179,7 +247,7 @@ jobs:
             echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
           else
-            echo "No keystore configured; building unsigned release APK."
+            echo "Missing Android signing credentials" >&2; exit 1
           fi
       - name: Build Android ARM64 APK
         working-directory: apps/lanwarp-app
@@ -190,22 +258,40 @@ jobs:
           SRC=""
           if [ -f "$APK_DIR/app-universal-release.apk" ]; then
             SRC="$APK_DIR/app-universal-release.apk"
-          elif [ -f "$APK_DIR/app-universal-release-unsigned.apk" ]; then
-            SRC="$APK_DIR/app-universal-release-unsigned.apk"
           else
             echo "ERROR: release APK not found in $APK_DIR" >&2
             ls -la "$APK_DIR" >&2
             exit 1
           fi
-          TAG="${{ inputs.release_tag || github.ref_name }}"
+          TAG="${{ env.RELEASE_TAG }}"
           OUT="lanwarp-${TAG}-android-arm64.apk"
           cp "$SRC" "$OUT"
           shasum -a 256 "$OUT" > "${OUT}.sha256"
-      - name: Upload Android APK
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ inputs.release_tag || github.ref_name }}
-          files: |
-            lanwarp-*-android-arm64.apk
-            lanwarp-*-android-arm64.apk.sha256
+          name: android
+          if-no-files-found: error
+          path: |
+            lanwarp-*-android-arm64.apk*
+
+  publish:
+    needs: [plan, cli, desktop, android]
+    if: github.event_name != 'workflow_dispatch' || inputs.target_jobs == 'all'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+      statuses: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Verify every platform and publish the complete release
+        run: bash .github/publish.sh
